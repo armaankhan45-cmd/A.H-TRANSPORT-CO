@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { takeNew } from "../launch";
 import { FontToggle } from "../components/formKit";
+import InvoiceImport from "../components/InvoiceImport";
 import { useStore } from "../store";
 import { Card, PageHeader, Table, Badge, Button, SearchBox, Input, Field, Textarea, Modal, Confirm } from "../ui";
 import { Plus, Printer, Download, Eye, Pencil, Trash2, CheckCircle2, MessageCircle, Mail } from "lucide-react";
@@ -90,6 +91,7 @@ export default function TCCPage() {
       <Modal open={!!tf} onClose={() => setTf(null)} title={`TCC ${tf?.tccNo || ""}`} wide>
         {tf && (
           <div className="grid sm:grid-cols-2 gap-3">
+            <InvoiceImport onGuess={(g) => setTf((f) => f && ({ ...f, party: g.consignee || g.consignor || f.party, material: g.goods || f.material, vehicleNo: g.vehicleNo || f.vehicleNo, date: g.date || f.date }))} />
             <Field label="To — Party name" required className="sm:col-span-2">
               <Input list="tcc-parties" value={tf.party} placeholder="Type party / company name"
                 onChange={(e) => { const c = db.customers.find((x) => x.name === e.target.value); setTf({ ...tf, party: e.target.value, addr: c?.address || tf.addr }); }} />
