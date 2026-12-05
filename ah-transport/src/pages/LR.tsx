@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { takeNew } from "../launch";
 import { FontToggle } from "../components/formKit";
+import InvoiceImport from "../components/InvoiceImport";
 import { lrVehicleNo, lrValueText, packLR, normReg } from "../lrExtra";
 import { useStore } from "../store";
 import { Plate, Card, PageHeader, Table, Badge, Button, SearchBox, Select, Input, Field, Modal, Confirm } from "../ui";
@@ -122,6 +123,7 @@ export default function LRPage() {
       <Modal open={!!form} onClose={() => setForm(null)} title={`LR ${form?.lrNo || ""}`} wide>
         {form && (
           <div className="grid sm:grid-cols-2 gap-3">
+            <InvoiceImport onGuess={(g) => { setForm((f) => f && ({ ...f, consignor: g.consignor || f.consignor, consignee: g.consignee || f.consignee, goods: g.goods || f.goods, net: g.net || f.net, from: g.from || f.from, to: g.to || f.to, date: g.date || f.date })); if (g.vehicleNo) setVehTxt(g.vehicleNo); }} />
             <Field label="L.R. No." required><Input value={form.lrNo} onChange={(e) => setForm({ ...form, lrNo: e.target.value })} /></Field>
             <Field label="Date"><Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
             <Field label="From"><Input value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>

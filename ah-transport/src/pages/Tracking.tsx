@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { Plate, Card, PageHeader, Button, Stat, Table, Textarea, Badge } from "../ui";
-import { MapPin, ShieldCheck, Navigation, Info, RefreshCw, Users } from "lucide-react";
+import { ExternalLink, MapPin, ShieldCheck, Navigation, Info, RefreshCw, Users } from "lucide-react";
 import TrackActions from "../components/TrackActions";
 import { ago } from "../tracking";
 
@@ -26,7 +26,7 @@ export default function Tracking() {
   return (
     <div>
       <PageHeader title="Driver Location Tracking" subtitle="Drivers say Yes once from their link — no login needed"
-        actions={<Button variant="secondary" onClick={async () => { setBusy(true); await reload(); setBusy(false); toast("Refreshed"); }}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /> Refresh</Button>} />
+        actions={<><TbTrack /><Button variant="secondary" onClick={async () => { setBusy(true); await reload(); setBusy(false); toast("Refreshed"); }}><RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} /> Refresh</Button></>} />
 
       <div className="grid grid-cols-3 gap-3 mb-4">
         <Stat label="Sharing live" value={live} sub="Updated in last 5 min" icon={<Navigation className="w-5 h-5" />} tone="green" />
@@ -82,4 +82,18 @@ export default function Tracking() {
       </div>
     </div>
   );
+}
+
+const TB_KEY = "ah_tbtrack_url";
+function TbTrack() {
+  const [url, setUrl] = useState(() => { try { return localStorage.getItem(TB_KEY) || ""; } catch { return ""; } });
+  const open = () => {
+    let u = url;
+    if (!u) { u = (prompt("Paste your TB Track website link (the page you log in to):") || "").trim(); if (!u) return; if (!/^https?:\/\//i.test(u)) u = "https://" + u; try { localStorage.setItem(TB_KEY, u); } catch { /* ignore */ } setUrl(u); }
+    window.open(u, "_blank", "noopener");
+  };
+  return <span className="inline-flex gap-1">
+    <Button onClick={open}><ExternalLink className="w-4 h-4" /> Open TB Track</Button>
+    {url && <Button variant="secondary" onClick={() => { try { localStorage.removeItem(TB_KEY); } catch { /* ignore */ } setUrl(""); }}>Change link</Button>}
+  </span>;
 }
