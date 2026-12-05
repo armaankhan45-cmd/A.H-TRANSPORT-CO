@@ -1,5 +1,5 @@
 /** Reads an invoice (PDF or photo) in the browser and guesses LR / TCC fields. Everything is editable afterwards. */
-export interface Guess { invoiceNo?: string; date?: string; consignor?: string; consignee?: string; address?: string; vehicleNo?: string; goods?: string; net?: string; from?: string; to?: string }
+export interface Guess { lrNo?: string; invoiceNo?: string; date?: string; consignor?: string; consignee?: string; address?: string; vehicleNo?: string; goods?: string; net?: string; from?: string; to?: string }
 
 export async function readText(file: File, onStatus?: (s: string) => void): Promise<string> {
   if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
@@ -11,11 +11,12 @@ export async function readText(file: File, onStatus?: (s: string) => void): Prom
     for (let i = 1; i <= Math.min(doc.numPages, 3); i++) {
       const c = await (await doc.getPage(i)).getTextContent();
       // group items by line using their y position
-      const rows = new Map<number, { x: number; s: string }[]>();
-      for (const it of c.items as { str: string; transform: number[] }[]) {
-        const y = Math.round(it.transform[5] / 3); const r = rows.get(y) || []; r.push({ x: it.transform[4], s: it.str }); rows.set(y, r);
+      const rows = new Map<number, { x: number; w: number; s: string }[]>();
+      for (const it of c.items as { str: string; transform: number[]; width: number }[]) {
+        if (!it.str.trim()) continue;
+        const y = Math.round(it.transform[5] / 3); const r = rows.get(y) || []; r.push({ x: it.transform[4], w: it.width, s: it.str }); rows.set(y, r);
       }
-      out += [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, r]) => r.sort((a, b) => a.x - b.x).map((t) => t.s).join(" ")).join("\n") + "\n";
+      out += [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, r]) => r.sort((a, b) => a.x - b.x).map((t, i, a) => (i && t.x - (a[i - 1].x + a[i - 1].w) > 14 ? " | " : i ? " " : "") + t.s).join("")).join("\n") + "\n";
     }
     if (out.replace(/\s/g, "").length > 40) return out;
     onStatus?.("Scanned PDF — reading the picture…");
@@ -66,5 +67,27 @@ export function guessFields(text: string, knownNames: string[] = []): Guess {
   if (!g.consignor && lines[0]) g.consignor = lines[0].slice(0, 80);
   const rt = text.match(/(?:from)\s*[:\-]?\s*([A-Za-z ]{3,25})\s+(?:to)\s*[:\-]?\s*([A-Za-z ]{3,25})/i);
   if (rt) { g.from = clean(rt[1]); g.to = clean(rt[2]); }
+  // --- layout of a standard Indian tax invoice (Billed To / Shipped To columns, goods table) ---
+  const split = lines.map((l) => l.split(" | ").map(clean));
+  const lr = text.match(/L\.?\s?R\.?\s*No\.?[\s|:.\-]*([A-Z0-9\/-]{3,})/i); if (lr) g.lrNo = lr[1];
+  const dm = text.match(/\bDate\s*[:.]?\s*(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/i); if (dm) g.date = `${dm[3]}-${dm[2].padStart(2, "0")}-${dm[1].padStart(2, "0")}`;
+  const si = split.findIndex((c) => c.some((x) => /ship(?:ped)?\s*to/i.test(x)));
+  if (si >= 0) {
+    const k = split[si].findIndex((x) => /ship(?:ped)?\s*to/i.test(x));
+    const nm = clean(split[si][k].replace(/^.*?ship(?:ped)?\s*to\s*[:\-]?/i, "")) || clean(split[si + 1]?.[k] || "");
+    if (nm) g.consignee = nm.slice(0, 80);
+    const addr: string[] = [];
+    for (let i = si + 1; i < Math.min(si + 7, split.length); i++) {
+      const seg = split[i][k] ?? ""; if (!seg || /^(state|tel|gstin)\b/i.test(seg)) break; if (seg !== nm) addr.push(seg.replace(/[,\s]+$/, ""));
+    }
+    if (addr.length) g.address = addr.join(", ");
+    const city = addr.map((a) => a.match(/^([A-Za-z ]{3,25}),\s*dist/i)?.[1]).find(Boolean); if (city) g.to = clean(city);
+  }
+  const head = lines.slice(0, 6).find((l) => !/invoice/i.test(l) && /\b(ltd|limited|pvt|llp|industries|chemicals?|traders?|enterprises|corporation)\b/i.test(l));
+  if (head) g.consignor = clean(head.split(" | ")[0]).slice(0, 80);
+  const row = lines.find((l) => /^1\s*(\|\s*)?\S/.test(l) && /\b\d{6,8}\b/.test(l));
+  const gm = row?.match(/^1\s*(?:\|\s*)?(.+?)\s*(?:\|\s*)?\b\d{6,8}\b/); if (gm) g.goods = clean(gm[1]).slice(0, 40);
+  const qm = text.match(/(\d[\d,]*\.?\d*)\s*(kgs?|mts?|tons?)\b/i);
+  if (qm) { let n = Number(qm[1].replace(/,/g, "")); if (/mt|ton/i.test(qm[2])) n *= 1000; if (n > 0) g.net = Math.round(n).toLocaleString("en-IN"); }
   return g;
 }
